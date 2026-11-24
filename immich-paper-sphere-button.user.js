@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Immich paper sphere button
 // @namespace    https://github.com/schrauger/immich-paper-sphere-button
-// @version      0.2.0
+// @version      0.3.0
 // @description  Adds a "Make paper sphere" button to panoramas in Immich that opens the paper sphere generator with the photo loaded.
 // @license      AGPL-3.0-only
 // @match        http://*/*
