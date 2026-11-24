@@ -52,8 +52,9 @@ test('reusableShareLink: skips shares that would not work, or would show more th
 
 test('newShareLinkBody: one downloadable video, expiring after SHARE_LINK_DAYS', () => {
   assert.equal(SHARE_LINK_DAYS, 7);
+  // No showMetadata: false. Immich creates a share with showMetadata: false with downloads off.
   assert.deepEqual(newShareLinkBody(ID, NOW), {
-    type: 'INDIVIDUAL', assetIds: [ID], allowDownload: true, showMetadata: false, expiresAt: iso(NOW + 7 * DAY),
+    type: 'INDIVIDUAL', assetIds: [ID], allowDownload: true, expiresAt: iso(NOW + 7 * DAY),
   });
 });
 
@@ -99,6 +100,11 @@ test('findOrCreateShareLink: creates one when none matches, or when listing fail
 
 test('findOrCreateShareLink: a failed create rejects with the error', async () => {
   await assert.rejects(findOrCreateShareLink({ api: fakeApi({ createFails: true }), assetId: ID, now: NOW }), /403/);
+});
+
+test('findOrCreateShareLink: a created share that does not allow downloads rejects', async () => {
+  const api = { get: async () => [], post: async () => ({ key: 'k', allowDownload: false }) };
+  await assert.rejects(findOrCreateShareLink({ api, assetId: ID, now: NOW }), /without downloads/);
 });
 
 test('findOrCreateShareLink: a create response without a key rejects', async () => {

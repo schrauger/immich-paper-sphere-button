@@ -40,7 +40,7 @@ A photo counts as a panorama if Immich lists its projection as equirectangular. 
 
 A 360° video is too large to hand over between tabs ([why](docs/adr/0002-panorama-videos-open-by-share-link.md)). Instead, the generator streams it from an Immich share link, and you pick the frame to print there.
 
-- **Logged in:** the button asks first, then reuses a share link that shows only this video, or creates one that allows downloads, hides metadata and expires in 7 days. Anyone with the link can view and download the video until then. You can delete it under *Sharing → Shared links*. If Immich won't create the link, the button explains how to make one yourself and paste it into the generator.
+- **Logged in:** the button asks first, then reuses a share link that shows only this video, or creates one that allows downloads and expires in 7 days. Anyone with the link can view and download the video, metadata such as location included, until then. You can delete it under *Sharing → Shared links*. If Immich won't create the link, the button explains how to make one yourself and paste it into the generator.
 - **On a share page:** the button opens that share in the generator and creates nothing. If the share doesn't allow downloads, the generator gets Immich's lower-resolution playback version.
 
 Your Immich server has to allow the generator's site to load from it (CORS). Without that, the generator can't read the video. The [generator's README](https://github.com/schrauger/360-paper-sphere-generator#web-app) shows the nginx setup.

@@ -107,10 +107,14 @@ export function reusableShareLink(links, assetId, now) {
     (!l.expiresAt || Date.parse(l.expiresAt) > now + DAY_MS));
 }
 
-/** The body for POST /api/shared-links. Metadata (location, camera) stays hidden. */
+/**
+ * The body for POST /api/shared-links. It leaves showMetadata at Immich's default (shown): Immich
+ * creates a share that hides metadata with downloads off, and the generator needs the original.
+ * The original file carries its metadata anyway.
+ */
 export function newShareLinkBody(assetId, now) {
   return {
-    type: 'INDIVIDUAL', assetIds: [assetId], allowDownload: true, showMetadata: false,
+    type: 'INDIVIDUAL', assetIds: [assetId], allowDownload: true,
     expiresAt: new Date(now + SHARE_LINK_DAYS * DAY_MS).toISOString(),
   };
 }
@@ -135,6 +139,7 @@ export async function findOrCreateShareLink({ api, assetId, now }) {
   if (existing) return existing;
   const created = await api.post('/api/shared-links', newShareLinkBody(assetId, now));
   if (!created?.key) throw new Error('Immich returned no share key');
+  if (created.allowDownload === false) throw new Error('Immich created the share link without downloads');
   return created;
 }
 

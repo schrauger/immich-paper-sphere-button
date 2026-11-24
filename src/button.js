@@ -155,7 +155,7 @@ function onVideoClick() {
     lines: [
       'Videos are too large to hand over directly, so the generator streams this one from a share link.',
       `This creates a share link in your Immich, unless a suitable one already exists. ` +
-        `Anyone with the link can view and download this video for ${SHARE_LINK_DAYS} days. ` +
+        `Anyone with the link can view and download this video, including its metadata such as location, for ${SHARE_LINK_DAYS} days. ` +
         'You can delete it any time under Sharing → Shared links.',
     ],
     actions: [
