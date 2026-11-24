@@ -13,8 +13,10 @@ It comes in two forms built from the same code: a **userscript** and a **browser
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/).
 2. Open [`immich-paper-sphere-button.user.js`](https://raw.githubusercontent.com/schrauger/immich-paper-sphere-button/main/immich-paper-sphere-button.user.js) and let the manager install it.
-3. Point it at your Immich. The script ships matching `https://immich.example.com/*`. In the script's settings in your manager, add a **user match** such as `https://photos.example.org/*` (Violentmonkey: *Settings → @match rules*; Tampermonkey: *Settings → Includes/Excludes → User matches*). A user match survives updates. Editing the `@match` line directly works too, but an update will overwrite it.
-4. To use a different generator, choose **Set sphere generator URL…** from the manager's menu on an Immich page.
+3. Open your Immich. The script asks once whether to use the button there. Your answer is stored in the manager and survives updates.
+   - The script matches every site so that it can find your Immich, but on other sites it only adds a menu item. It doesn't change the page or make any requests there.
+   - To change your answer, or to turn it on for an Immich the script didn't recognise (its page title must end in "- Immich"), use **Use / Stop using the paper sphere button on this site** in the manager's menu.
+4. To use a different generator, choose **Set sphere generator URL…** from the manager's menu.
 
 ## Extension
 

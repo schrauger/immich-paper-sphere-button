@@ -4,7 +4,8 @@
 // @version      0.2.0
 // @description  Adds a "Make paper sphere" button to panoramas in Immich that opens the paper sphere generator with the photo loaded.
 // @license      AGPL-3.0-only
-// @match        https://immich.example.com/*
+// @match        http://*/*
+// @match        https://*/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -107,6 +108,18 @@ function immichOrigin(input) {
   return httpUrl(input)?.origin ?? null;
 }
 
+/** True for an Immich page title: "Immich", or "<page> - Immich". */
+function isImmichTitle(title) {
+  return /(^|\s-\s)Immich$/.test(String(title ?? '').trim());
+}
+
+/** The userscript's choice for a site: 'on' (approved), 'off' (declined) or 'unset' (not asked yet). */
+function siteChoice(origin, { hosts = [], declined = [] } = {}) {
+  if (hosts.includes(origin)) return 'on';
+  if (declined.includes(origin)) return 'off';
+  return 'unset';
+}
+
 /** The generator address that asks it to wait for a handoff. */
 function handoffUrl(generatorUrl) {
   return generatorUrl.replace(/#.*$/, '') + '#from-opener';
@@ -198,8 +211,69 @@ async function runHandoff({ win, candidates, fetchBlob, ready, timeout, post }) 
   return { reduced: candidate.reduced };
 }
 
-// Userscript settings: the generator URL lives in the userscript manager's storage.
-// The Immich host is the @match line (or a user match added in the manager).
+// A small modal dialog in Immich's dark style. Plain script: build.mjs inlines it.
+
+/** A small modal. Each action closes it, then runs (still inside the click, so it may open a tab). */
+function showDialog({ title, lines, actions }) {
+  const backdrop = document.createElement('div');
+  backdrop.style.cssText = [
+    'position:fixed', 'inset:0', 'z-index:2147483647', 'display:flex', 'align-items:center',
+    'justify-content:center', 'padding:16px', 'background:rgba(0,0,0,.6)',
+  ].join(';');
+  const box = document.createElement('div');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.style.cssText = [
+    'max-width:440px', 'padding:20px', 'border-radius:12px', 'background:#1f1f24', 'color:#eee',
+    'font:14px/1.45 system-ui,sans-serif', 'box-shadow:0 8px 32px rgba(0,0,0,.5)',
+  ].join(';');
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  heading.style.cssText = 'margin:0 0 12px;font-size:17px;font-weight:600';
+  box.append(heading);
+  for (const line of lines) {
+    const p = document.createElement('p');
+    p.textContent = line;
+    p.style.cssText = 'margin:0 0 8px';
+    box.append(p);
+  }
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px';
+  const close = () => {
+    backdrop.remove();
+    document.removeEventListener('keydown', onKey, true);
+  };
+  // Capture Escape before Immich's viewer sees it and closes the asset.
+  const onKey = (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    e.preventDefault();
+    close();
+  };
+  for (const action of actions) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = action.label;
+    b.style.cssText = [
+      'padding:8px 14px', 'border-radius:999px', 'cursor:pointer', 'font:600 14px/1.2 system-ui,sans-serif',
+      action.primary ? 'border:0;background:#4250af;color:#fff' : 'border:1px solid #666;background:none;color:#eee',
+    ].join(';');
+    b.addEventListener('click', () => { close(); action.run?.(); });
+    row.append(b);
+  }
+  box.append(row);
+  backdrop.append(box);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  document.addEventListener('keydown', onKey, true);
+  (document.body || document.documentElement).append(backdrop);
+  row.querySelector('button')?.focus();
+}
+
+// Userscript settings, kept in the userscript manager's storage: the generator URL, and which sites
+// are the user's Immich. The script matches every site, because @match can't be changed after install
+// without an update overwriting it. It stays idle on sites the user hasn't approved.
+let afterGeneratorUrlChange = null; // set once the button has started
+
 function getGeneratorUrl() {
   return Promise.resolve(GM_getValue('generatorUrl', DEFAULT_GENERATOR_URL));
 }
@@ -216,9 +290,59 @@ GM_registerMenuCommand('Set sphere generator URL…', () => {
     return;
   }
   GM_setValue('generatorUrl', url);
-  refreshGeneratorUrl();
+  afterGeneratorUrlChange?.();
 });
 
+const siteChoices = () => ({ hosts: GM_getValue('immichHosts', []), declined: GM_getValue('immichDeclined', []) });
+
+/** Records this site as the user's Immich (on) or not (off). */
+function chooseSite(on) {
+  const origin = location.origin;
+  const { hosts, declined } = siteChoices();
+  GM_setValue('immichHosts', on ? [...new Set([...hosts, origin])] : hosts.filter((h) => h !== origin));
+  GM_setValue('immichDeclined', on ? declined.filter((h) => h !== origin) : [...new Set([...declined, origin])]);
+}
+
+/** Runs start() on an approved Immich; on an Immich not asked about yet, asks first. */
+function startOnApprovedSite(start) {
+  const origin = location.origin;
+  const choice = siteChoice(origin, siteChoices());
+  if (choice === 'on') {
+    GM_registerMenuCommand('Stop using the paper sphere button on this site', () => {
+      chooseSite(false);
+      location.reload();
+    });
+    start();
+    return;
+  }
+  GM_registerMenuCommand('Use the paper sphere button on this site', () => {
+    chooseSite(true);
+    location.reload();
+  });
+  if (choice === 'off') return;
+
+  // Immich sets its title once the app has loaded, so look again for a few seconds.
+  let asked = false;
+  const ask = () => {
+    if (asked || !isImmichTitle(document.title)) return;
+    asked = true;
+    showDialog({
+      title: 'Use the paper sphere button here?',
+      lines: [
+        `This looks like an Immich server: ${origin}.`,
+        'Add a “Make paper sphere” button to its panoramas? You can change this later from the userscript manager’s menu.',
+      ],
+      actions: [
+        { label: 'Use it here', primary: true, run: () => { chooseSite(true); start(); } },
+        { label: 'Not on this site', run: () => chooseSite(false) },
+      ],
+    });
+  };
+  ask();
+  for (const ms of [1000, 3000, 6000]) setTimeout(ask, ms);
+}
+
+startOnApprovedSite(() => {
 // The floating "Make paper sphere" button. Plain script: build.mjs inlines core.js above it,
 // and each build target defines getGeneratorUrl() → Promise<string> before this runs.
 
@@ -434,62 +558,6 @@ function showShareHelp(err, target) {
   });
 }
 
-/** A small modal. Each action closes it, then runs (still inside the click, so it may open a tab). */
-function showDialog({ title, lines, actions }) {
-  const backdrop = document.createElement('div');
-  backdrop.style.cssText = [
-    'position:fixed', 'inset:0', 'z-index:2147483647', 'display:flex', 'align-items:center',
-    'justify-content:center', 'padding:16px', 'background:rgba(0,0,0,.6)',
-  ].join(';');
-  const box = document.createElement('div');
-  box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-modal', 'true');
-  box.style.cssText = [
-    'max-width:440px', 'padding:20px', 'border-radius:12px', 'background:#1f1f24', 'color:#eee',
-    'font:14px/1.45 system-ui,sans-serif', 'box-shadow:0 8px 32px rgba(0,0,0,.5)',
-  ].join(';');
-  const heading = document.createElement('h2');
-  heading.textContent = title;
-  heading.style.cssText = 'margin:0 0 12px;font-size:17px;font-weight:600';
-  box.append(heading);
-  for (const line of lines) {
-    const p = document.createElement('p');
-    p.textContent = line;
-    p.style.cssText = 'margin:0 0 8px';
-    box.append(p);
-  }
-  const row = document.createElement('div');
-  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px';
-  const close = () => {
-    backdrop.remove();
-    document.removeEventListener('keydown', onKey, true);
-  };
-  // Capture Escape before Immich's viewer sees it and closes the asset.
-  const onKey = (e) => {
-    if (e.key !== 'Escape') return;
-    e.stopPropagation();
-    e.preventDefault();
-    close();
-  };
-  for (const action of actions) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = action.label;
-    b.style.cssText = [
-      'padding:8px 14px', 'border-radius:999px', 'cursor:pointer', 'font:600 14px/1.2 system-ui,sans-serif',
-      action.primary ? 'border:0;background:#4250af;color:#fff' : 'border:1px solid #666;background:none;color:#eee',
-    ].join(';');
-    b.addEventListener('click', () => { close(); action.run?.(); });
-    row.append(b);
-  }
-  box.append(row);
-  backdrop.append(box);
-  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
-  document.addEventListener('keydown', onKey, true);
-  (document.body || document.documentElement).append(backdrop);
-  row.querySelector('button')?.focus();
-}
-
 button.addEventListener('click', onClick);
 (document.body || document.documentElement).appendChild(button);
 
@@ -505,4 +573,6 @@ for (const method of ['pushState', 'replaceState']) {
 window.addEventListener('popstate', onLocationChange);
 setInterval(onLocationChange, 1000);
 onLocationChange();
+afterGeneratorUrlChange = refreshGeneratorUrl;
+});
 })();

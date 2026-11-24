@@ -64,12 +64,63 @@ test('generated scripts compile and have no leftover exports', async () => {
   }
 });
 
-test('userscript header matches a placeholder host and the published update URL', async () => {
+test('userscript header matches every http(s) site and the published update URL', async () => {
   const src = await readFile(join(root, 'immich-paper-sphere-button.user.js'), 'utf8');
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-  assert.match(src, /^\/\/ @match\s+https:\/\/immich\.example\.com\/\*$/m);
+  assert.match(src, /^\/\/ @match\s+http:\/\/\*\/\*$/m);
+  assert.match(src, /^\/\/ @match\s+https:\/\/\*\/\*$/m);
   assert.match(src, new RegExp(`^// @version\\s+${pkg.version.replace(/\./g, '\\.')}$`, 'm'));
   const raw = 'https://raw.githubusercontent.com/schrauger/immich-paper-sphere-button/main/immich-paper-sphere-button.user.js';
   assert.match(src, new RegExp(`^// @updateURL\\s+${raw}$`, 'm'));
   assert.match(src, new RegExp(`^// @downloadURL\\s+${raw}$`, 'm'));
+});
+
+/** Runs the built userscript in a stub page; returns the menu commands it registered and what it appended. */
+function runUserscript({ origin, title, stored = {} }) {
+  const menu = [];
+  const appended = [];
+  const el = () => ({ style: {}, setAttribute() {}, append() {}, addEventListener() {}, querySelector() {}, remove() {} });
+  const document = {
+    title,
+    body: { append: (e) => appended.push(e), appendChild: (e) => appended.push(e) },
+    createElement: el,
+    addEventListener() {},
+  };
+  const sandbox = {
+    document, location: { origin, pathname: '/' }, history: {}, window: {},
+    addEventListener() {}, setInterval() {}, setTimeout() {}, clearTimeout() {},
+    GM_getValue: (k, d) => (k in stored ? stored[k] : d), GM_setValue: (k, v) => { stored[k] = v; },
+    GM_registerMenuCommand: (name) => menu.push(name),
+  };
+  sandbox.window = sandbox;
+  return readFile(join(root, 'immich-paper-sphere-button.user.js'), 'utf8').then((src) => {
+    vm.runInNewContext(src, sandbox);
+    return { menu, appended, stored };
+  });
+}
+
+test('userscript: on an ordinary site it adds nothing to the page, only a menu command', async () => {
+  const { menu, appended } = await runUserscript({ origin: 'https://news.example', title: 'News' });
+  assert.equal(appended.length, 0);
+  assert.ok(menu.some((m) => /use .* on this site/i.test(m)), menu.join(' | '));
+});
+
+test('userscript: on an unknown Immich it asks once, with a dialog', async () => {
+  const { appended } = await runUserscript({ origin: 'https://photos.example.org', title: 'Photos - Immich' });
+  assert.equal(appended.length, 1); // the question, not the button
+});
+
+test('userscript: on a declined Immich it stays quiet', async () => {
+  const { appended } = await runUserscript({
+    origin: 'https://photos.example.org', title: 'Photos - Immich', stored: { immichDeclined: ['https://photos.example.org'] },
+  });
+  assert.equal(appended.length, 0);
+});
+
+test('userscript: on an approved Immich it adds the button', async () => {
+  const { appended, menu } = await runUserscript({
+    origin: 'https://photos.example.org', title: 'Photos - Immich', stored: { immichHosts: ['https://photos.example.org'] },
+  });
+  assert.equal(appended.length, 1);
+  assert.ok(menu.some((m) => /stop using .* on this site/i.test(m)), menu.join(' | '));
 });

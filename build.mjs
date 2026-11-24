@@ -29,14 +29,17 @@ export async function build(outDir = ROOT) {
   const button = await src('button.js');
 
   const header = fill(await src('userscript/header.txt'), { version, rawUrl: RAW_URL });
-  const userscript = header + '\n' + bundle([core, await src('userscript/settings.js'), button], { once: true });
+  const dialog = await src('dialog.js');
+  // The button starts only on a site the user has approved as their Immich (src/userscript/settings.js).
+  const gated = `startOnApprovedSite(() => {\n${button}afterGeneratorUrlChange = refreshGeneratorUrl;\n});\n`;
+  const userscript = header + '\n' + bundle([core, dialog, await src('userscript/settings.js'), gated], { once: true });
   await writeFile(join(outDir, USERSCRIPT), userscript);
 
   const ext = join(outDir, 'extension');
   await rm(ext, { recursive: true, force: true });
   await mkdir(ext, { recursive: true });
   await writeFile(join(ext, 'manifest.json'), fill(await src('extension/manifest.json'), { version }));
-  await writeFile(join(ext, 'content.js'), bundle([core, await src('extension/content-settings.js'), button], { once: true }));
+  await writeFile(join(ext, 'content.js'), bundle([core, dialog, await src('extension/content-settings.js'), button], { once: true }));
   await writeFile(join(ext, 'options.js'), bundle([core, await src('extension/options.js')], { once: false }));
   await writeFile(join(ext, 'background.js'), BANNER + await src('extension/background.js'));
   await copyFile(join(ROOT, 'src/extension/options.html'), join(ext, 'options.html'));

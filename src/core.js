@@ -85,6 +85,18 @@ export function immichOrigin(input) {
   return httpUrl(input)?.origin ?? null;
 }
 
+/** True for an Immich page title: "Immich", or "<page> - Immich". */
+export function isImmichTitle(title) {
+  return /(^|\s-\s)Immich$/.test(String(title ?? '').trim());
+}
+
+/** The userscript's choice for a site: 'on' (approved), 'off' (declined) or 'unset' (not asked yet). */
+export function siteChoice(origin, { hosts = [], declined = [] } = {}) {
+  if (hosts.includes(origin)) return 'on';
+  if (declined.includes(origin)) return 'off';
+  return 'unset';
+}
+
 /** The generator address that asks it to wait for a handoff. */
 export function handoffUrl(generatorUrl) {
   return generatorUrl.replace(/#.*$/, '') + '#from-opener';
