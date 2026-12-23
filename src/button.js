@@ -146,7 +146,7 @@ function onVideoClick() {
   if (share) {
     // Already on a share: the generator can stream from this one.
     const win = window.open(streamUrl(generatorUrl, shareAssetUrl(location.origin, share, asset.id)), '_blank');
-    if (win) win.opener = null;
+    if (win) dropOpener(win);
     else flash('Pop-up blocked — allow pop-ups for this site');
     return;
   }
@@ -174,7 +174,7 @@ function openVideoByNewShare(asset) {
     flash('Pop-up blocked — allow pop-ups for this site');
     return;
   }
-  win.opener = null;
+  dropOpener(win);
   busy = true;
   button.disabled = true;
   button.textContent = 'Creating share link…';

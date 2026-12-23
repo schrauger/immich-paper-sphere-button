@@ -148,6 +148,18 @@ function streamUrl(generatorUrl, shareUrl) {
   return url.href;
 }
 
+/**
+ * Cut a new tab's link back to Immich, where the browser allows it. In Firefox a content script may not:
+ * setting `opener` throws. Violentmonkey runs there when the page has a strict CSP, as Immich 4 does.
+ */
+function dropOpener(win) {
+  try {
+    win.opener = null;
+  } catch {
+    // Not needed for the tab to work.
+  }
+}
+
 /** Reuse a matching share link of the video, or create one. `api` does same-origin JSON calls. */
 async function findOrCreateShareLink({ api, assetId, now }) {
   const existing = reusableShareLink(await api.get('/api/shared-links').catch(() => null), assetId, now);

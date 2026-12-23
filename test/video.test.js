@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isPanoramaVideo, isPanorama, reusableShareLink, newShareLinkBody, shareAssetUrl, streamUrl, findOrCreateShareLink,
-  SHARE_LINK_DAYS,
+  SHARE_LINK_DAYS, dropOpener,
 } from '../src/core.js';
 
 const ID = '0f1e2d3c-4b5a-6978-8a9b-cdef01234567';
@@ -110,4 +110,15 @@ test('findOrCreateShareLink: a created share that does not allow downloads rejec
 test('findOrCreateShareLink: a create response without a key rejects', async () => {
   const api = { get: async () => [], post: async () => ({}) };
   await assert.rejects(findOrCreateShareLink({ api, assetId: ID, now: NOW }), /no share key/);
+});
+
+test('dropOpener: clears the opener', () => {
+  const win = { opener: {} };
+  dropOpener(win);
+  assert.equal(win.opener, null);
+});
+
+test('dropOpener: carries on when Firefox refuses, so the new tab is not left blank', () => {
+  const win = { set opener(_) { throw new Error('Permission denied to set property "opener" on cross-origin object'); } };
+  assert.doesNotThrow(() => dropOpener(win));
 });

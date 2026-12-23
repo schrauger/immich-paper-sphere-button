@@ -12,7 +12,7 @@ This is the option ADR 0001 rejected for photos. It still has the same costs, an
   2. If there isn't one, it creates one with `POST /api/shared-links`: `{ type: 'INDIVIDUAL', assetIds: [id], allowDownload: true }`, expiring in 7 days.
   3. It opens the generator at that share's URL for the video.
 - **If creating the share fails** (no permission, an older server), a dialog explains how to make a share by hand and paste its link into the generator.
-- The generator tab is opened within the click, before the share exists, and is pointed at the generator afterwards, so pop-up blockers allow it. Its `opener` is cleared, because a share-link opening doesn't use it.
+- The generator tab is opened within the click, before the share exists, and is pointed at the generator afterwards, so pop-up blockers allow it. Its `opener` is cleared where the browser allows it (Firefox refuses this to content scripts), because a share-link opening doesn't use it.
 
 ## Consequences
 
